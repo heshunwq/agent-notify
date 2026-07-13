@@ -3,11 +3,7 @@
 Desktop notifications from scripts and agents.
 
 ```bash
-# CLI (one-shot)
 agent-notify "Title" "Body"
-
-# FIFO (one daemon, many writers; lower latency)
-echo '{"title":"Title","body":"Body"}' > /tmp/agent-notify.sock
 ```
 
 macOS, Linux, Windows, WSL. Pure Python stdlib.
@@ -20,7 +16,6 @@ macOS, Linux, Windows, WSL. Pure Python stdlib.
 - Per-agent preferences in `~/.agent-notify/config.json`
 
 What it doesn't do:
-- Cross-machine delivery (use the HTTP transport and run the daemon on the target machine)
 - Persistent notification history
 - Notification when permissions are denied (it logs to stderr and returns `delivered: false`)
 
@@ -32,7 +27,7 @@ What it doesn't do:
 curl -fsSL https://raw.githubusercontent.com/heshunwq/agent-notify/main/install-oneclick.sh | bash
 ```
 
-This installs dependencies (e.g. `terminal-notifier` on macOS), puts the binaries in `~/.local/bin`, starts the FIFO daemon, and fires a test notification.
+This installs dependencies (e.g. `terminal-notifier` on macOS), puts the binaries in `~/.local/bin`, and fires a test notification.
 
 ### Step by step
 
@@ -79,20 +74,6 @@ agent-notify --no-sound "Done" "tests passed"
 # From another language (Python example)
 import subprocess
 subprocess.run(["agent-notify", "Done", "12/12 tests"])
-```
-
-From FIFO, send the same JSON:
-
-```json
-{
-  "title":        "Done",
-  "body":         "12/12 tests",
-  "agent_id":     "my-script",
-  "silent":       false,
-  "click_action": true,
-  "sound":        "Submarine",
-  "timeout_ms":   5000
-}
 ```
 
 `title` and `body` are required; everything else is optional.
@@ -144,7 +125,7 @@ Hooks are idempotent and reversible. They run after the agent's own logic, never
 agent-notify --click "Self-test" "if you see this, install worked"
 ```
 
-For a fuller check, the offline bundle includes `install-doctor.sh` which probes PATH, daemon, FIFO, OS notification backend, and hooks (13 checks).
+For a fuller check, the offline bundle includes `install-doctor.sh` which probes PATH, OS notification backend, and hooks (13 checks).
 
 ## Tested platforms
 
@@ -177,14 +158,13 @@ agent-notify/
 ├── bin/
 │   ├── agent-notify                # CLI
 │   ├── agent-notify-config         # config CLI (set/get/list/path)
-│   ├── agent-notify-daemon         # FIFO daemon (start/install/status/stop)
 │   ├── agent-notify.sh             # POSIX sh wrapper
 │   ├── install-hooks.sh            # wires Stop/Notification hooks into Claude Code / Codex
 │   └── build-offline-bundle.sh     # packages self-contained zip for offline install
 ├── share/
-│   ├── SDK_EXAMPLES.md             # Python / Node / Rust / Go / Ruby / curl snippets
+│   ├── SDK_EXAMPLES.md             # Python / Node / Rust / Go / Ruby snippets
 │   └── PERMISSIONS.md              # per-OS permission notes
-├── install.sh                      # installs binaries + daemon
+├── install.sh                      # installs binaries
 ├── install-oneclick.sh             # install + deps + hooks
 ├── install-hooks.sh                # Claude Code / Codex hooks
 └── README.md

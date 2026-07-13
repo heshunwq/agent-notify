@@ -1,47 +1,26 @@
 # agent-notify SDK examples
 # Tested agent integrations — copy the section for your stack.
 
-agent-notify offers two transport layers, both using the same JSON wire
-format:
+agent-notify is a CLI you call from any language that can spawn a subprocess.
+The wire format is the argv itself: `agent-notify TITLE BODY [flags]`.
 
-  {
-    "title":        "Build done",            # required
-    "body":         "12/12 tests passed",    # required
-    "agent_id":     "claude-code",           # optional, prefix to title
-    "sound":        "Submarine",             # optional, macOS only
-    "silent":       false,                   # optional, suppress sound
-    "bounce_dock":  false,                   # optional, macOS dock bounce
-    "timeout_ms":   5000,                    # optional
-    "click_action": true | "open -a iTerm"    # optional, click handler
-  }
+Optional flags:
+  --agent-id NAME      prefix the title with the agent name (e.g. "claude-code · Done")
+  -s NAME / -q         macOS sound / suppress sound
+  --click              auto-detect host terminal/IDE and bring it to front on click
+  --execute CMD        exact shell command to run on click (overrides --click)
+  --bounce / --no-bounce   macOS dock-icon bounce (best-effort)
+  --timeout MS         notification lifetime in ms (default 5000)
+  --json               output `{delivered, backend, error}` instead of human text
 
-`click_action` controls what happens when the user clicks the notification:
-  - `false` (default) — no click action; notification is informational
-  - `true`  — auto-detect host terminal/IDE (Otty/iTerm/Terminal/VSCode/Cursor/etc.)
-              and bring that window to the front
-  - `"your command"` — exact shell command to run on click
-
-`bounce_dock` (macOS only):
-  - `false` (default) — no bounce
-  - `true`             — try to bounce the host app's dock icon
-  - Note: many modern terminals (Otty, Electron apps) don't implement
-    Apple's bouncing property. agent-notify skips silently and writes a
-    hint to stderr. Not an error.
-
-`silent`:
-  - `null`/absent — read from user config (~/.agent-notify/config.json)
-  - `true`         — never play sound for this notification
-  - `false`        — play sound even if config says muted
-
-  Note: click actions require `terminal-notifier` on macOS
-  (install via `brew install terminal-notifier`). Without it, the
-  notification still fires but clicking it does nothing.
+`--click` and `--execute` require `terminal-notifier` on macOS
+(install via `brew install terminal-notifier`). Without it, the notification
+still fires but clicking it does nothing.
 
 ================================================================================
-LAYER 1 — CLI subprocess (works from any language with subprocess)
+Bash
 ================================================================================
 
-# Bash (no daemon required)
 agent-notify "Build done" "12/12 tests passed"
 agent-notify --agent-id claude-code "Done" "12/12 tests passed"
 agent-notify --click "Done" "12/12 tests passed"           # clickable
@@ -51,10 +30,15 @@ echo "summary line" | agent-notify "Build done"
 notify_done="agent-notify"
 "$notify_done" "Shell task" "ok"
 
+# Structured error reporting
+result=$(agent-notify --json "Build" "ok" 2>&1)
+echo "$result" | python3 -c "import json,sys; r=json.load(sys.stdin); print(r['delivered'])"
+
 --------------------------------------------------------------------------------
 Python
 --------------------------------------------------------------------------------
-import subprocess, json
+
+import subprocess
 
 def notify(title, body, *, agent_id=None, silent=False, timeout_ms=5000,
            click=False):
@@ -70,6 +54,7 @@ def notify(title, body, *, agent_id=None, silent=False, timeout_ms=5000,
 notify("Tests", "12/12 passed", agent_id="my-agent", click=True)
 
 # With structured error reporting:
+import json
 result = subprocess.run(
     ["agent-notify", "--json", "Build", "ok"],
     capture_output=True, text=True,
@@ -81,6 +66,7 @@ if not data["delivered"]:
 --------------------------------------------------------------------------------
 Node.js
 --------------------------------------------------------------------------------
+
 import { spawn } from "node:child_process";
 
 function notify(title, body, opts = {}) {
@@ -95,6 +81,7 @@ notify("Tests", "12/12 passed", { agentId: "my-node-agent" });
 --------------------------------------------------------------------------------
 Rust
 --------------------------------------------------------------------------------
+
 use std::process::Command;
 
 pub fn notify(title: &str, body: &str) {
@@ -110,6 +97,7 @@ fn main() {
 --------------------------------------------------------------------------------
 Go
 --------------------------------------------------------------------------------
+
 package main
 
 import "os/exec"
@@ -123,48 +111,9 @@ func main() { Notify("Build", "go build ok") }
 --------------------------------------------------------------------------------
 Ruby
 --------------------------------------------------------------------------------
+
 def notify(title, body)
   system("agent-notify", title, body)
 end
 
 notify "Tests", "rspec passed"
-
-
-================================================================================
-LAYER 2 — FIFO daemon (file IPC, no subprocess overhead)
-================================================================================
-
-Any process that can write to /tmp/agent-notify.sock works:
-
-# FIFO (low-latency, no spawn)
-echo '{"title":"Done","body":"12/12 tests","agent_id":"my-agent",
-       "click_action":true}' > /tmp/agent-notify.sock
-
-# Python
-with open("/tmp/agent-notify.sock", "w") as f:
-    f.write(json.dumps({"title":"Done","body":"all green",
-                        "agent_id":"pytest"}) + "\n")
-
-# Node.js
-fs.writeFileSync("/tmp/agent-notify.sock",
-  JSON.stringify({title:"Done", body:"all green", agent_id:"jest"}) + "\n");
-
-# Rust
-use std::fs;
-let payload = format!(
-    r#"{{"title":"{}","body":"{}","agent_id":"cargo"}}"#,
-    "Build done", "ok"
-);
-fs::write("/tmp/agent-notify.sock", payload).ok();
-
-
-================================================================================
-Picking a transport
-================================================================================
-
-  Can call subprocess / fork?     → CLI. Simplest.
-  Can write a file?               → FIFO. Lower latency, no spawn.
-  Can't do either?                → You're not an agent, you're a teapot.
-
-CLI and FIFO share the exact same JSON payload, so the agent's "I am done"
-code doesn't change when you switch transports.

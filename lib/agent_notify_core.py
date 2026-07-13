@@ -17,10 +17,6 @@ Public API:
       delivered: bool   # True if a desktop notifier actually fired
       backend: str      # "macos" / "linux" / "windows" / "wsl" / "stderr"
       error: str | None
-
-JSON wire format (for daemon / HTTP / SDKs):
-  {"title": "...", "body": "...", "sound": "Submarine" | null,
-   "silent": false, "timeout_ms": 5000, "agent_id": "claude-code"}
 """
 
 from __future__ import annotations
@@ -51,23 +47,7 @@ class NotifyResult:
     dock_bounced: bool = False      # True if dock-icon bounce was started
 
 
-# ---------------------------------------------------------------------------
-# Host-app registry — single source of truth for supported hosts and their
-# /Applications bundle paths. Used by both detect_activation_hint() (env-based)
-# and notify_from_json() (path-based fallback when daemon is detached).
-# ---------------------------------------------------------------------------
 
-_FALLBACK_HOSTS: tuple[tuple[str, str], ...] = (
-    ("Otty",               "/Applications/Otty.app"),
-    ("iTerm",              "/Applications/iTerm.app"),
-    ("Terminal",           "/Applications/Utilities/Terminal.app"),
-    ("Visual Studio Code", "/Applications/Visual Studio Code.app"),
-    ("Cursor",             "/Applications/Cursor.app"),
-    ("Windsurf",           "/Applications/Windsurf.app"),
-    ("WezTerm",            "/Applications/WezTerm.app"),
-    ("Alacritty",          "/Applications/Alacritty.app"),
-    ("Ghostty",            "/Applications/Ghostty.app"),
-)
 
 
 # ---------------------------------------------------------------------------
@@ -481,7 +461,7 @@ def notify(title: str = "Agent Done",
                 body = ""
         body = body or "(no summary)"
 
-    # Env-var override (takes priority over config so daemons can force)
+    # Env-var override (takes priority over config)
     if os.environ.get("AGENT_NOTIFY_SILENT") == "1":
         silent = True
     if silent is None:
@@ -549,45 +529,6 @@ def notify(title: str = "Agent Done",
                 )
 
     return result
-
-
-def notify_from_json(payload: dict) -> NotifyResult:
-    """Daemon / HTTP entry point. Accepts the wire-format dict."""
-    ca = payload.get("click_action", False)
-    # Daemon-side default: if click_action is True (auto) and the daemon
-    # has no terminal context, use a generic "raise most-recent Terminal"
-    # command. This way every agent gets a working click action even when
-    # the daemon itself runs detached.
-    if ca is True and not detect_activation_hint().get("activate_cmd"):
-        # Pick the best host the user has installed. Daemon itself runs
-        # detached (no terminal env), so we scan /Applications for the
-        # first installed host terminal/IDE and target it.
-        for app_name, bundle in _FALLBACK_HOSTS:
-            if os.path.exists(bundle):
-                ca = f'osascript -e \'tell application "{app_name}" to activate\''
-                break
-        else:
-            ca = False  # nothing to activate
-
-    # silent: accept None (use config), True, or False. Map "silent" in JSON
-    # to the param directly. If absent, leave as None so config is read.
-    silent_raw = payload.get("silent", None)
-    silent = None if silent_raw is None else bool(silent_raw)
-    # bounce_dock same treatment
-    bounce = payload.get("bounce_dock", None)
-    if bounce is not None:
-        bounce = bool(bounce)
-
-    return notify(
-        title=payload.get("title", "Agent Done"),
-        body=payload.get("body", ""),
-        sound=payload.get("sound"),
-        silent=silent,
-        timeout_ms=int(payload.get("timeout_ms", 5000)) if payload.get("timeout_ms") else None,
-        agent_id=payload.get("agent_id"),
-        click_action=ca,
-        bounce_dock=bounce,
-    )
 
 
 # ---------------------------------------------------------------------------

@@ -61,7 +61,7 @@ print(r.stdout)
 
 ### 但！有些桌面会"勿扰模式"
 
-GNOME 的 "Do Not Disturb" 开关会静音所有通知。用户在 `~/bin` 里跑个 daemon 时没人看通知中心也是常事——所以 daemon 路径一定要带**声音**作为兜底（agent-notify 默认已经做了）。
+GNOME 的 "Do Not Disturb" 开关会静音所有通知。用户在 `~/bin` 里跑后台任务时没人看通知中心也是常事——所以声音是兜底（agent-notify 默认已经做了）。
 
 ---
 
@@ -117,7 +117,7 @@ agent-notify 的设计原则是 **fail loudly but non-fatally**：
 - macOS 走 `osascript` 失败 → stderr 写错误但 exit 0（agent 任务不会中断）
 - Linux 没装 `notify-send` → 写 stderr，agent 可读 `delivered: false`
 - Windows 没装 BurntToast → 自动 fallback 到 WinForms NotifyIcon
-- daemon / server 启动时权限检查 → daemon 启动日志写明用的 backend
+- 没权限时 → stderr 写错误，exit code = 1，agent 可读 `delivered: false`
 
 ## 验证当前机器权限状态
 

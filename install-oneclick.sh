@@ -10,7 +10,7 @@
 #        macOS:  terminal-notifier (brew) — required for click-to-activate
 #        Linux:  libnotify-bin + paplay + freedesktop sound theme (apt/dnf/pacman)
 #        Windows: BurntToast module (PowerShell) — recommended
-#   3. Run install.sh (binaries + daemon)
+#   3. Run install.sh (binaries)
 #   4. Run install-hooks.sh (Claude Code / Codex / shell)
 #   5. Open System Settings → Notifications on macOS so user can grant
 #      permission in one click
@@ -121,7 +121,7 @@ esac
 # 2. Core install
 # ---------------------------------------------------------------------------
 echo
-echo "==> Running install.sh (binaries + daemon)..."
+echo "==> Running install.sh (binaries)..."
 bash "$HERE/install.sh" 2>&1 | tail -10
 
 # ---------------------------------------------------------------------------
@@ -173,7 +173,6 @@ Other agents that auto-notify now (after restart):
   • Codex CLI    → exits/finishes a task
   • zsh/bash     → every successful shell command (silent)
 
-Daemon status:   agent-notify-daemon --status
 Uninstall:       rm -rf ~/agent-notify ~/.local/bin/agent-notify*
 
 More help:

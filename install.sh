@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
 # install.sh — One-shot installer for agent-notify.
 #
-# Default install uses nohup for the FIFO daemon. This is the most reliable
-# path on macOS — launchd-managed Python daemons can have stdio buffering
-# issues that swallow log output. LaunchAgent is offered as --launchd.
+# Just installs CLI binaries + config helper + hook installer into $PREFIX/bin.
+# No daemon, no background process. Each `agent-notify` invocation is a
+# short-lived Python process that fires one notification and exits.
 #
 # Usage:
-#   ./install.sh                  # install + start daemon via nohup
-#   ./install.sh --launchd        # install + start daemon via LaunchAgent (macOS)
+#   ./install.sh                  # install
 #   PREFIX=/opt/agent-notify ./install.sh   # system-wide
 #
 # Override paths:
@@ -21,10 +20,8 @@ PREFIX="${PREFIX:-$HOME/.local}"
 BIN_DIR="$PREFIX/bin"
 mkdir -p "$BIN_DIR"
 
-USE_LAUNCHD=0
 for arg in "$@"; do
   case "$arg" in
-    --launchd) USE_LAUNCHD=1 ;;
     --help|-h)
       sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
@@ -33,7 +30,7 @@ for arg in "$@"; do
 done
 
 echo "==> Installing agent-notify to $BIN_DIR"
-for f in "$HERE"/bin/agent-notify "$HERE"/bin/agent-notify-daemon \
+for f in "$HERE"/bin/agent-notify \
          "$HERE"/bin/agent-notify.sh \
          "$HERE"/bin/agent-notify-config; do
   if [[ ! -f "$f" ]]; then
@@ -57,36 +54,8 @@ if [[ ":$PATH:" != *":$BIN_DIR:"* ]]; then
   echo
 fi
 
-# Stop any existing daemon so we don't double-bind the FIFO
-echo "==> Stopping any existing daemon..."
-"$BIN_DIR/agent-notify-daemon" --stop >/dev/null 2>&1 || true
-# Belt-and-suspenders: kill stragglers
-pkill -f "agent-notify-daemon --start" 2>/dev/null || true
-sleep 1
-
-if [[ $USE_LAUNCHD -eq 1 ]]; then
-  echo "==> Installing system service (LaunchAgent / systemd / Task Scheduler)"
-  "$BIN_DIR/agent-notify-daemon" --install
-else
-  echo "==> Starting daemon via nohup (recommended — LaunchAgent is buggy with Python stdio on macOS)"
-  PYTHONUNBUFFERED=1 nohup "$BIN_DIR/agent-notify-daemon" --start \
-      --fifo /tmp/agent-notify.sock \
-      >> ~/.local/share/agent-notify/daemon.log 2>&1 &
-  disown 2>/dev/null || true
-  mkdir -p ~/.local/share/agent-notify
-  echo "  PID: $(pgrep -f 'agent-notify-daemon --start' | head -1)"
-  echo "  log: ~/.local/share/agent-notify/daemon.log"
-  echo "  FIFO: /tmp/agent-notify.sock"
-fi
-
-sleep 2
-echo
-echo "==> Verifying daemon is live..."
-"$BIN_DIR/agent-notify-daemon" --status || echo "WARNING: daemon did not respond to status"
-
 echo
 echo "==> Smoke test:"
-echo '{\"title":"agent-notify installed","body":"FIFO ✓"}' > /tmp/agent-notify.sock 2>/dev/null || true
 "$BIN_DIR/agent-notify" "agent-notify installed" "CLI ✓"
 
 echo
@@ -94,4 +63,3 @@ echo "Done. Usage:"
 echo "  agent-notify \"Title\" \"Body\"                  # CLI"
 echo "  agent-notify --agent-id claude-code \"Done\"   # tagged"
 echo "  echo 'msg' | agent-notify \"Title\"            # stdin"
-echo "  echo '{...}' > /tmp/agent-notify.sock         # FIFO"

@@ -153,7 +153,7 @@ cat > "$STAGE/install-doctor.sh" <<'EOF'
 #!/usr/bin/env bash
 # install-doctor.sh — Diagnose agent-notify installation.
 #
-# Checks: PATH, daemon, FIFO, terminal-notifier, system packages,
+# Checks: PATH, terminal-notifier, system packages,
 # config file, hook wiring. Outputs PASS / WARN / FAIL per check.
 # Exit code = number of FAILs (0 = healthy).
 
@@ -169,11 +169,6 @@ if command -v agent-notify >/dev/null 2>&1; then
 else
   fail "agent-notify NOT on PATH"
 fi
-if command -v agent-notify-daemon >/dev/null 2>&1; then
-  ok "agent-notify-daemon on PATH"
-else
-  warn "agent-notify-daemon not on PATH"
-fi
 if command -v agent-notify-config >/dev/null 2>&1; then
   ok "agent-notify-config on PATH"
 else
@@ -183,18 +178,6 @@ if command -v agent-notify-install-hooks >/dev/null 2>&1; then
   ok "agent-notify-install-hooks on PATH"
 else
   warn "agent-notify-install-hooks not on PATH"
-fi
-
-section "Daemon"
-if pgrep -f "agent-notify-daemon --start" >/dev/null 2>&1; then
-  ok "daemon running (pid: $(pgrep -f 'agent-notify-daemon --start' | head -1))"
-else
-  fail "daemon NOT running"
-fi
-if [[ -p /tmp/agent-notify.sock ]]; then
-  ok "FIFO active at /tmp/agent-notify.sock"
-else
-  fail "FIFO not found at /tmp/agent-notify.sock"
 fi
 
 section "OS notification backend"
