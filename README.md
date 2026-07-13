@@ -1,270 +1,202 @@
 # agent-notify
 
-> Cross-platform desktop notification for **any agent on any OS**.
-> One protocol, three transports, zero integration friction.
+Desktop notifications from scripts and agents.
 
-```
-┌──────────────────────────────────────────────────────────────────────┐
-│  Agent (Hermes, Claude, Codex, Aider, browser, CI, anything)         │
-│                                                                      │
-│   Layer 1: subprocess("agent-notify", …)                            │
-│   Layer 2: write JSON to /tmp/agent-notify.sock                     │
-│   Layer 3: POST http://127.0.0.1:8765/notify                       │
-└──────────────────────────────────────────────────────────────────────┘
-                              │
-                              ▼
-              ┌──────────────────────────────┐
-              │  agent-notify core           │
-              │  (lib/agent_notify_core.py)  │
-              └──────────┬───────────────────┘
-                         │
-        ┌────────────────┼────────────────┐
-        ▼                ▼                ▼
-    macOS           Linux              Windows
-  AppleScript     notify-send        BurntToast /
-  + afplay                            NotifyIcon
+Three ways to send:
+
+```bash
+# CLI
+agent-notify "Title" "Body"
+
+# FIFO (lower latency; one daemon, many writers)
+echo '{"title":"Title","body":"Body"}' > /tmp/agent-notify.sock
+
+# HTTP
+curl -X POST http://127.0.0.1:8765/notify -d '{"title":"Title","body":"Body"}'
 ```
 
-## Why three layers?
+macOS, Linux, Windows, WSL. No dependencies beyond Python 3.8+ stdlib.
 
-| Transport        | When to use                                          | Overhead   |
-|------------------|------------------------------------------------------|------------|
-| **CLI**          | Agent can fork/exec (99% of the time)                | ~10 ms     |
-| **FIFO daemon**  | Agent can write files but not exec; lower latency    | ~1 ms      |
-| **HTTP webhook** | Remote agent, browser, container; cross-machine      | ~1 ms      |
+## What it does
 
-All three speak the **same JSON payload**, so switching transports is a one-line change on the agent side.
+- Shows a desktop notification on the current machine
+- Optional click action: clicking the notification activates the terminal/IDE that launched the agent (macOS, via `terminal-notifier`)
+- Optional sound (configurable; can be muted)
+- Per-agent preferences in `~/.agent-notify/config.json`
+
+What it doesn't do:
+- Cross-machine delivery (use the HTTP transport and run the daemon on the target machine)
+- Persistent notification history
+- Notification when permissions are denied (it logs to stderr and returns `delivered: false`)
 
 ## Install
 
-### Quickest: one-click installer
+### One command
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/<owner>/agent-notify/main/install-oneclick.sh | bash
+curl -fsSL https://raw.githubusercontent.com/heshunwq/agent-notify/main/install-oneclick.sh | bash
 ```
 
-This single command:
-1. Detects your OS and installs dependencies (`terminal-notifier` on macOS, `libnotify-bin` + `paplay` on Linux, BurntToast on Windows)
-2. Installs binaries and starts the FIFO daemon
-3. Wires agent-notify into Claude Code / Codex / shell hooks
-4. Opens macOS Notification Settings so you can grant permission
-5. Fires a test notification
+This installs dependencies (e.g. `terminal-notifier` on macOS), puts the binaries in `~/.local/bin`, starts the FIFO daemon, and fires a test notification.
 
-### Manual (if you prefer step-by-step)
+### Step by step
 
 ```bash
-git clone <repo> ~/agent-notify
+git clone https://github.com/heshunwq/agent-notify ~/agent-notify
 cd ~/agent-notify
-./install.sh                # binaries + daemon
-./install-hooks.sh          # Claude Code / Codex / shell hooks
-brew install terminal-notifier    # for click-to-activate on macOS
+./install.sh
+brew install terminal-notifier    # macOS only, for click-to-activate
 ```
 
-### Offline / air-gapped installation
+### Offline / air-gapped
 
-Build a self-contained zip on a machine WITH internet, transfer it to the
-offline box, install with zero network access:
+Build a self-contained zip on an online machine, transfer it, install with no network:
 
 ```bash
-# On online machine:
-git clone <repo> ~/agent-notify
-cd ~/agent-notify
-./build-offline-bundle.sh
-# Produces dist/agent-notify-1.0.0-<os>-<arch>.zip  (~700 KB)
+# Online machine:
+cd ~/agent-notify && ./build-offline-bundle.sh
+# → dist/agent-notify-1.0.0-darwin-x86_64.zip  (~700 KB; ships terminal-notifier.app)
 
-# Transfer:
-scp dist/agent-notify-1.0.0-*.zip user@offline-host:~/
-
-# On offline machine:
+# Offline machine:
 unzip agent-notify-1.0.0-*.zip
 cd agent-notify-1.0.0
-./install-oneclick.sh        # deps skipped if already installed
-./install-doctor.sh          # health check — should print "PASS: 13, FAIL: 0"
+./install-oneclick.sh
 ```
 
-The bundle ships with `terminal-notifier.app` pre-vendored (macOS), so no
-network is needed for the notification backend. Linux/Windows may still need
-local package-manager access for OS-level deps (`libnotify-bin`, BurntToast);
-see `INSTALL.md` inside the zip for details.
-
-### Verify any install
+## Usage
 
 ```bash
-agent-notify-install-doctor     # or: ./install-doctor.sh inside bundle
-# Should print: ✅ agent-notify is healthy.
-```
+# Basic
+agent-notify "Done" "tests passed"
 
-## User preferences
+# Tagged (prefixed to title)
+agent-notify --agent-id my-script "Done" "tests passed"
 
-Optional config at `~/.agent-notify/config.json` (auto-created on first `agent-notify-config set`). All keys optional.
+# Click → focus the terminal/IDE that launched this
+agent-notify --click "Done" "tests passed"
 
-```bash
-# Toggle sound globally
-agent-notify-config set sound_enabled false   # mute all notifications
-agent-notify-config set sound_enabled true    # (default)
+# Custom sound (macOS)
+agent-notify -s Glass "Done" "tests passed"
 
-# Toggle dock-icon bounce on macOS (best-effort; many terminals don't support it)
-agent-notify-config set bounce_dock true
+# Quiet
+agent-notify --no-sound "Done" "tests passed"
 
-# Critical bounce (continues until clicked)
-agent-notify-config set bounce_critical true
-
-# Per-agent override (e.g. claude-code should never bounce)
-agent-notify-config set bounce_dock false --agent-id claude-code
-
-# Inspect
-agent-notify-config list
-agent-notify-config get sound_enabled
-agent-notify-config path
-```
-
-CLI flags that override the config for one call:
-```bash
-agent-notify --no-sound "Done" "..."          # mute just this one
-agent-notify --bounce "Done" "..."            # bounce even if config off
-agent-notify --no-bounce "Done" "..."         # skip bounce even if config on
-agent-notify -s Glass "Done" "..."            # custom sound name
-```
-
-## Hooking into existing agents (recommended)
-
-The `install-hooks.sh` script wires agent-notify into the native Stop /
-Notification hooks of every agent installed on your machine — **zero
-code changes, fully reversible**.
-
-```bash
-agent-notify-install-hooks                  # install hooks for Claude Code / Codex / shell
-agent-notify-install-hooks --only claude    # just one agent
-agent-notify-install-hooks --uninstall      # remove all hooks
-```
-
-What gets hooked:
-
-| Agent | Hook event | What fires |
-|---|---|---|
-| Claude Code | `Stop` | `agent-notify --click 'Claude Code' 'Task complete'` |
-| Claude Code | `Notification` (idle/permission) | `agent-notify --click 'Claude Code' 'Waiting for input'` |
-| Codex CLI | `notify` field | `agent-notify --click 'Codex' 'Task complete'` |
-| zsh/bash | `precmd` | silent `agent-notify` on every successful shell command |
-
-All hooks run **after** the agent's own logic, never blocking. Each one is
-idempotent — running `install-hooks.sh` twice doesn't duplicate.
-
-This will:
- 1. Symlink `agent-notify`, `agent-notify-daemon`, `agent-notify-server` into `~/.local/bin`
-2. Register a LaunchAgent (macOS) / systemd user service (Linux) / Task Scheduler entry (Windows)
-3. Start the FIFO daemon
-4. Print a working test command
-
-Verify:
-
-```bash
-agent-notify "hello from agent-notify" "all three transports wired"
-echo '{"title":"FIFO works","body":"json wire format"}' > /tmp/agent-notify.sock
-curl -X POST http://127.0.0.1:8765/notify \
-     -H 'Content-Type: application/json' \
-     -d '{"title":"HTTP works","body":"webhook online"}'
-```
-
-You should see three desktop notifications.
-
-## Usage from an agent
-
-```python
-# Python — direct
+# From another language (Python example)
 import subprocess
-subprocess.run(["agent-notify", "Build done", "12/12 tests"])
-
-# Click-to-activate (when terminal-notifier installed)
-subprocess.run(["agent-notify", "--click", "Build done", "12/12 tests"])
+subprocess.run(["agent-notify", "Done", "12/12 tests"])
 ```
 
-```bash
-# Shell — basic
-agent-notify --agent-id claude-code "Refactor done" "42 files touched"
-
-# Shell — clickable
-agent-notify --click --agent-id claude-code "Done" "tap me to focus the window"
-
-# FIFO with click handler (low-latency, no spawn)
-echo '{"title":"Done","body":"ok","agent_id":"aider","click_action":true}' > /tmp/agent-notify.sock
-
-# HTTP with click handler (remote / browser)
-curl -X POST http://127.0.0.1:8765/notify \
-     -H "Content-Type: application/json" \
-     -H "X-Agent-Id: chatgpt-custom-action" \
-     -d '{"title":"Daily report","body":"ready","click_action":true}'
-```
-
-Click handlers will:
-- on macOS: activate the host app (Otty / iTerm / Terminal / VSCode / Cursor / Windsurf / WezTerm / Alacritty / Ghostty) — bring that window to the front
-- on Linux: terminal-notifier-equivalent (notify-send has no click hook, so falls back to plain notification)
-- on Windows: same as macOS — activate the host window
-
-See `share/SDK_EXAMPLES.md` for Python / Node / Rust / Go / Ruby / curl snippets.
-
-## Wire format
+From FIFO or HTTP, send the same JSON:
 
 ```json
 {
-  "title":      "Build done",       // required
-  "body":       "12/12 passed",     // required
-  "agent_id":   "claude-code",      // optional, prefixed to title
-  "sound":      "Submarine",        // optional, macOS (Submarine, Glass, ...)
-  "silent":     false,              // optional, suppress sound
-  "timeout_ms": 5000                // optional
+  "title":        "Done",
+  "body":         "12/12 tests",
+  "agent_id":     "my-script",
+  "silent":       false,
+  "click_action": true,
+  "sound":        "Submarine",
+  "timeout_ms":   5000
 }
 ```
 
-The HTTP response is `{"delivered": true, "backend": "macos"}` — agents can branch on `delivered` for retry logic.
+`title` and `body` are required; everything else is optional.
 
-## Platforms supported
+## Preferences
 
-| OS                    | Backend                              | Tested on                |
-|-----------------------|--------------------------------------|--------------------------|
-| macOS 12+             | AppleScript + afplay                 | ✅ this machine          |
-| Linux (X11/Wayland)   | notify-send + optional paplay        | ⚠ untested (no Linux box)|
-| Windows 10/11         | BurntToast (if installed) else NotifyIcon balloon | ⚠ untested |
-| WSL                   | PowerShell via interop               | ⚠ untested              |
-
-On any platform where the native backend is missing, agent-notify logs to stderr instead of failing — so CI runs won't break on a headless machine.
-
-## Disable / uninstall
+Optional config at `~/.agent-notify/config.json`:
 
 ```bash
-# Per-session silence (env var, all transports respect it)
-AGENT_NOTIFY_SILENT=1 my-agent-cmd
+# Toggle sound globally
+agent-notify-config set sound_enabled false
+agent-notify-config set sound_enabled true
 
-# Stop the daemon
-agent-notify-daemon --stop
+# Bounce the host app's dock icon (macOS only; best-effort)
+agent-notify-config set bounce_dock true
 
-# Remove LaunchAgent / systemd / Task Scheduler entry
-agent-notify-daemon --stop
-rm ~/Library/LaunchAgents/com.agent-notify.daemon.plist    # macOS
-rm ~/.config/systemd/user/agent-notify.service            # Linux
-schtasks /Delete /TN AgentNotifyDaemon /F                  # Windows
+# Per-agent override
+agent-notify-config set sound_enabled false --agent-id nightly-job
 
-# Remove binaries
-rm ~/.local/bin/agent-notify ~/.local/bin/agent-notify-daemon ~/.local/bin/agent-notify-server ~/.local/bin/notify ~/.local/bin/agent_done
+# Inspect
+agent-notify-config list
+agent-notify-config path
 ```
+
+CLI flags `--no-sound`, `--bounce`, `--no-bounce`, `-s <name>` override the config for one call.
+
+## Hooks
+
+`./install-hooks.sh` wires agent-notify into the Stop / Notification events of
+agents you have installed:
+
+| Agent       | Hook                                | What it fires                                    |
+|-------------|-------------------------------------|--------------------------------------------------|
+| Claude Code | `Stop`                              | `agent-notify --click 'Claude Code' 'Task complete'` |
+| Claude Code | `Notification` (idle/permission)    | `agent-notify --click 'Claude Code' 'Waiting for input'` |
+| Codex CLI   | `notify` field                      | `agent-notify --click 'Codex' 'Task complete'`    |
+
+```bash
+./install-hooks.sh                  # install
+./install-hooks.sh --only claude    # one agent
+./install-hooks.sh --uninstall      # remove
+```
+
+Hooks are idempotent and reversible. They run after the agent's own logic, never blocking.
+
+## Verify
+
+```bash
+agent-notify --click "Self-test" "if you see this, install worked"
+```
+
+For a fuller check, the offline bundle includes `install-doctor.sh` which probes PATH, daemon, FIFO, OS notification backend, and hooks (13 checks).
+
+## Tested platforms
+
+| OS                 | Backend                              | Status      |
+|--------------------|--------------------------------------|-------------|
+| macOS 26           | AppleScript + afplay                 | Tested      |
+| Linux              | notify-send + paplay                 | Untested (no Linux box during dev) |
+| Windows            | BurntToast / NotifyIcon              | Untested    |
+| WSL                | PowerShell via interop               | Untested    |
+
+The macOS, Linux, Windows code paths are written but only macOS has been verified end-to-end. Bug reports welcome.
+
+## Permissions
+
+macOS: first use triggers a system permission prompt. If notifications don't appear, check **System Settings → Notifications** and enable `terminal-notifier`, `Script Editor`, and `Terminal` (or whichever app sends the notification).
+
+Linux: `sudo apt install libnotify-bin pulseaudio-utils` (or distro equivalent).
+
+Windows: `Install-Module BurntToast -Scope CurrentUser` (optional; falls back to WinForms NotifyIcon).
+
+See `share/PERMISSIONS.md` for details.
 
 ## Files
 
 ```
 agent-notify/
 ├── lib/
-│   └── agent_notify_core.py       # the entire notification engine (~250 LOC)
+│   ├── agent_notify_core.py        # notification engine (macOS / Linux / Windows / WSL)
+│   └── agent_notify_config.py      # user preferences (load/save/get_pref/set_pref)
 ├── bin/
-│   ├── agent-notify               # CLI entry point
-│   ├── agent-notify.sh            # POSIX sh wrapper for subprocess lovers
-│   ├── agent-notify-daemon        # FIFO service (with --install/--status/--stop)
-│   └── agent-notify-server        # HTTP webhook server (stdlib only)
+│   ├── agent-notify                # CLI
+│   ├── agent-notify-config         # config CLI (set/get/list/path)
+│   ├── agent-notify-daemon         # FIFO daemon (start/install/status/stop)
+│   ├── agent-notify-server         # HTTP webhook server (start)
+│   ├── agent-notify-llm-proxy      # optional LLM-error proxy
+│   ├── install-hooks.sh            # wires Stop/Notification hooks into Claude Code / Codex
+│   └── agent-notify.sh             # POSIX sh wrapper
 ├── share/
-│   └── SDK_EXAMPLES.md            # copy-paste snippets for 5+ languages
-├── install.sh                     # one-shot installer
-└── README.md                      # ← you are here
+│   ├── SDK_EXAMPLES.md             # Python / Node / Rust / Go / Ruby / curl snippets
+│   └── PERMISSIONS.md              # per-OS permission notes
+├── install.sh                      # installs binaries + daemon
+├── install-oneclick.sh             # install + deps + hooks
+├── install-hooks.sh                # Claude Code / Codex hooks
+├── build-offline-bundle.sh         # packages self-contained zip for offline install
+└── README.md
 ```
 
 ## License
 
-Public domain / MIT — do whatever you want. If you find a way to ship this to other people cleanly, even better.
+MIT.
