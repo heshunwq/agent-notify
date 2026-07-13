@@ -42,7 +42,7 @@ cd claude-notify
 
 PowerShell：
 ```powershell
-irm https://raw.githubusercontent.com/heshun/claude-notify/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/heshunwq/agent-notify/claude-v1/install.ps1 | iex
 ```
 
 或 Git Bash / WSL 运行 `install.sh`。
