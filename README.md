@@ -2,20 +2,15 @@
 
 Desktop notifications from scripts and agents.
 
-Three ways to send:
-
 ```bash
-# CLI
+# CLI (one-shot)
 agent-notify "Title" "Body"
 
-# FIFO (lower latency; one daemon, many writers)
+# FIFO (one daemon, many writers; lower latency)
 echo '{"title":"Title","body":"Body"}' > /tmp/agent-notify.sock
-
-# HTTP
-curl -X POST http://127.0.0.1:8765/notify -d '{"title":"Title","body":"Body"}'
 ```
 
-macOS, Linux, Windows, WSL. No dependencies beyond Python 3.8+ stdlib.
+macOS, Linux, Windows, WSL. Pure Python stdlib.
 
 ## What it does
 
@@ -86,7 +81,7 @@ import subprocess
 subprocess.run(["agent-notify", "Done", "12/12 tests"])
 ```
 
-From FIFO or HTTP, send the same JSON:
+From FIFO, send the same JSON:
 
 ```json
 {
@@ -183,18 +178,17 @@ agent-notify/
 │   ├── agent-notify                # CLI
 │   ├── agent-notify-config         # config CLI (set/get/list/path)
 │   ├── agent-notify-daemon         # FIFO daemon (start/install/status/stop)
-│   ├── agent-notify-server         # HTTP webhook server (start)
-│   ├── agent-notify-llm-proxy      # optional LLM-error proxy
+│   ├── agent-notify.sh             # POSIX sh wrapper
 │   ├── install-hooks.sh            # wires Stop/Notification hooks into Claude Code / Codex
-│   └── agent-notify.sh             # POSIX sh wrapper
+│   └── build-offline-bundle.sh     # packages self-contained zip for offline install
 ├── share/
 │   ├── SDK_EXAMPLES.md             # Python / Node / Rust / Go / Ruby / curl snippets
 │   └── PERMISSIONS.md              # per-OS permission notes
 ├── install.sh                      # installs binaries + daemon
 ├── install-oneclick.sh             # install + deps + hooks
 ├── install-hooks.sh                # Claude Code / Codex hooks
-├── build-offline-bundle.sh         # packages self-contained zip for offline install
 └── README.md
+```
 ```
 
 ## License

@@ -34,7 +34,7 @@ done
 
 echo "==> Installing agent-notify to $BIN_DIR"
 for f in "$HERE"/bin/agent-notify "$HERE"/bin/agent-notify-daemon \
-         "$HERE"/bin/agent-notify-server "$HERE"/bin/agent-notify.sh \
+         "$HERE"/bin/agent-notify.sh \
          "$HERE"/bin/agent-notify-config; do
   if [[ ! -f "$f" ]]; then
     echo "ERROR: missing source file $f" >&2
@@ -85,29 +85,13 @@ echo "==> Verifying daemon is live..."
 "$BIN_DIR/agent-notify-daemon" --status || echo "WARNING: daemon did not respond to status"
 
 echo
-echo "==> Smoke test (all three transports):"
-echo '{"title":"agent-notify installed","body":"if you see this, all layers work"}' > /tmp/agent-notify.sock 2>/dev/null \
-  || true
-
-"$BIN_DIR/agent-notify" "agent-notify installed" "Layer 1 (CLI) ✓"
-
-if command -v curl >/dev/null 2>&1; then
-  if pgrep -f "agent-notify-server" >/dev/null 2>&1; then
-    curl -s -X POST http://127.0.0.1:8765/notify \
-         -H "Content-Type: application/json" \
-         -d '{"title":"agent-notify installed","body":"Layer 3 (HTTP) ✓"}' \
-         >/dev/null
-    echo "  Layer 3 (HTTP) ✓ (server already running on :8765)"
-  else
-    echo "  Layer 3 (HTTP) skipped — server not running. Start with:"
-    echo "    agent-notify-server --port 8765 &"
-  fi
-fi
+echo "==> Smoke test:"
+echo '{\"title":"agent-notify installed","body":"FIFO ✓"}' > /tmp/agent-notify.sock 2>/dev/null || true
+"$BIN_DIR/agent-notify" "agent-notify installed" "CLI ✓"
 
 echo
 echo "Done. Usage:"
-echo "  agent-notify \"Title\" \"Body\"                       # direct"
-echo "  agent-notify --agent-id claude-code \"Done\"        # tagged"
-echo "  echo 'msg' | agent-notify \"Title\"                 # stdin"
-echo "  curl -X POST localhost:8765/notify -d '{...}'      # HTTP webhook"
-echo "  echo '{...}' > /tmp/agent-notify.sock               # FIFO"
+echo "  agent-notify \"Title\" \"Body\"                  # CLI"
+echo "  agent-notify --agent-id claude-code \"Done\"   # tagged"
+echo "  echo 'msg' | agent-notify \"Title\"            # stdin"
+echo "  echo '{...}' > /tmp/agent-notify.sock         # FIFO"

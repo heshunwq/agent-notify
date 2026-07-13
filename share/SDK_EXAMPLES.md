@@ -1,7 +1,7 @@
 # agent-notify SDK examples
 # Tested agent integrations — copy the section for your stack.
 
-agent-notify offers three transport layers, all using the same JSON wire
+agent-notify offers two transport layers, both using the same JSON wire
 format:
 
   {
@@ -159,53 +159,12 @@ fs::write("/tmp/agent-notify.sock", payload).ok();
 
 
 ================================================================================
-LAYER 3 — HTTP webhook (remote agents, browser, CI runners)
+Picking a transport
 ================================================================================
 
-# Start the server (one time):
-agent-notify-server --port 8765
+  Can call subprocess / fork?     → CLI. Simplest.
+  Can write a file?               → FIFO. Lower latency, no spawn.
+  Can't do either?                → You're not an agent, you're a teapot.
 
-# curl (the lingua franca — works from literally any agent)
-curl -X POST http://127.0.0.1:8765/notify \
-  -H "Content-Type: application/json" \
-  -d '{"title":"Build","body":"ok","agent_id":"github-actions",
-       "click_action":true}'
-
-# Python
-import urllib.request
-req = urllib.request.Request(
-    "http://127.0.0.1:8765/notify",
-    data=json.dumps({"title":"Build","body":"ok",
-                     "agent_id":"my-agent"}).encode(),
-    headers={"Content-Type": "application/json"},
-)
-urllib.request.urlopen(req).read()
-
-# Node.js
-await fetch("http://127.0.0.1:8765/notify", {
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ title: "Build", body: "ok",
-                         agent_id: "my-agent" }),
-});
-
-# Browser (CORS preflight is handled by the server)
-await fetch("http://localhost:8765/notify", {
-  method: "POST", mode: "cors",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ title: "Action done",
-                         body: "result", agent_id: "claude.ai" }),
-});
-
-
-================================================================================
-Picking the right layer
-================================================================================
-
-  Can call subprocess / fork?     → Layer 1 (CLI). Simplest. No daemon needed.
-  Can write a file?               → Layer 2 (FIFO). Lower latency, no spawn.
-  Can make HTTP requests?         → Layer 3 (HTTP). Cross-machine, browser.
-  Can't do any of those?          → You're not an agent, you're a teapot.
-
-Subprocess / FIFO / HTTP all share the exact same JSON payload, so the
-agent's "I am done" code doesn't change when you switch transports.
+CLI and FIFO share the exact same JSON payload, so the agent's "I am done"
+code doesn't change when you switch transports.
