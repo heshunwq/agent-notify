@@ -18,10 +18,10 @@
 
 ```bash
 # 项目本地安装（团队共享）
-curl -fsSL https://raw.githubusercontent.com/heshun/claude-notify/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/heshunwq/agent-notify/claude-v1/install.sh | bash
 
 # 全局安装（个人所有项目）
-curl -fsSL https://raw.githubusercontent.com/heshun/claude-notify/main/install.sh | bash -s -- --global
+curl -fsSL https://raw.githubusercontent.com/heshunwq/agent-notify/claude-v1/install.sh | bash -s -- --global
 ```
 
 ### 方式 2：git clone
