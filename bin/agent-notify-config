@@ -1,0 +1,11 @@
+#!/usr/bin/env python3
+"""agent-notify-config CLI launcher."""
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "lib"))
+
+from agent_notify_config import _main  # noqa: E402
+
+sys.exit(_main())

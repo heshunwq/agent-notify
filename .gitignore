@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+
+# Build outputs (regenerate with build-offline-bundle.sh)
+dist/
+*.zip
+
+# Local state
+*.swp
+.DS_Store
